@@ -1,0 +1,17 @@
+{
+    "name": "apple/bank-app",
+    "autoload": {
+        "psr-4": {
+            "Apple\\BankApp\\": "src/"
+        }
+    },
+    "authors": [
+        {
+            "name": "Alo Emmanuel Oluwanifemi",
+            "email": "aloemmanuel2005@gmail.com"
+        }
+    ],
+    "require": {
+        "vlucas/phpdotenv": "^5.8"
+    }
+}
