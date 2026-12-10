@@ -21,6 +21,10 @@ session_set_cookie_params([
 if (session_status() !== PHP_SESSION_ACTIVE) {
     session_start();
 }
+// Generate a CSRF token if one doesn't exist.
+if (empty($_SESSION['csrf_token'])) {
+    $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+}
 
 // Load reusable application files.
 require_once __DIR__ . '/../config/db.php';

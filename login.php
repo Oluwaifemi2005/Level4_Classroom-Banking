@@ -5,9 +5,9 @@ require_once __DIR__ . '/includes/init.php';
 $error = '';
 $email = '';
 
-if (empty($_SESSION['csrf_token'])) {
-    $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
-}
+// if (empty($_SESSION['csrf_token'])) {
+//     $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+// }
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
