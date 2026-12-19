@@ -26,7 +26,16 @@ $admin = requireAuth('admin');
 
     <p>You are logged in as an administrator.</p>
 
-    <a href="../logout.php">Logout</a>
+    <nav>
+        <ul>
+            <li>
+                <a href="customers.php">Manage Customers</a>
+            </li>
+            <li>
+                <a href="../logout.php">Logout</a>
+            </li>
+        </ul>
+    </nav>
 
 </body>
 </html>

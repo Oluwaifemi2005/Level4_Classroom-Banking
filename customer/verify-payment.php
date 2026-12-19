@@ -341,6 +341,34 @@ if ($transaction['status'] === 'successful') {
     curl_close($ch);
 }
 
+
+// Refresh the transaction status before displaying it.
+$statusStmt = $conn->prepare(
+    "SELECT status
+     FROM transactions
+     WHERE id = ?
+     AND reference = ?
+     AND destination_account_id = ?
+     LIMIT 1"
+);
+
+$statusStmt->bind_param(
+    "isi",
+    $transaction['id'],
+    $reference,
+    $account['id']
+);
+
+$statusStmt->execute();
+
+$latestTransaction = $statusStmt->get_result()->fetch_assoc();
+
+$statusStmt->close();
+
+if ($latestTransaction) {
+    $transaction['status'] = $latestTransaction['status'];
+}
+
 ?>
 
 <!DOCTYPE html>
