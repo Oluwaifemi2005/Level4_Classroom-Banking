@@ -37,42 +37,51 @@ if (!in_array($filter, ['all', '7days'], true)) {
 }
 
 
-if ($filter === '7days') {
-    $stmt = $conn->prepare(
-        "SELECT *
-         FROM transactions
-         WHERE (
-             source_account_id = ?
-             OR destination_account_id = ?
-         )
-         AND created_at >= DATE_SUB(
-             NOW(),
-             INTERVAL 7 DAY
-         )
-         ORDER BY created_at DESC"
-    );
+$historyCacheKey = transactionHistoryCacheKey($accountId, $filter);
+$cachedTransactions = redisCacheGetJson($historyCacheKey);
+
+if ($cachedTransactions !== null) {
+    $transactions = $cachedTransactions;
 } else {
-    $stmt = $conn->prepare(
-        "SELECT *
-         FROM transactions
-         WHERE source_account_id = ?
-            OR destination_account_id = ?
-         ORDER BY created_at DESC"
-    );
+    if ($filter === '7days') {
+        $stmt = $conn->prepare(
+            "SELECT *
+             FROM transactions
+             WHERE (
+                 source_account_id = ?
+                 OR destination_account_id = ?
+             )
+             AND created_at >= DATE_SUB(
+                 NOW(),
+                 INTERVAL 7 DAY
+             )
+             ORDER BY created_at DESC"
+        );
+    } else {
+        $stmt = $conn->prepare(
+            "SELECT *
+             FROM transactions
+             WHERE source_account_id = ?
+                OR destination_account_id = ?
+             ORDER BY created_at DESC"
+        );
+    }
+
+    $stmt->bind_param("ii", $accountId, $accountId);
+    $stmt->execute();
+
+    $result = $stmt->get_result();
+
+    $transactions = [];
+
+    while ($row = $result->fetch_assoc()) {
+        $transactions[] = $row;
+    }
+
+    $stmt->close();
+
+    redisCacheSetJson($historyCacheKey, $transactions, REDIS_TRANSACTION_CACHE_TTL);
 }
-
-$stmt->bind_param("ii", $accountId, $accountId);
-$stmt->execute();
-
-$result = $stmt->get_result();
-
-$transactions = [];
-
-while ($row = $result->fetch_assoc()) {
-    $transactions[] = $row;
-}
-
-$stmt->close();
 
 ?>
 
@@ -82,102 +91,146 @@ $stmt->close();
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Transaction History</title>
+    <title>Transaction History | Classroom Bank</title>
+    <?php
+    $assetPrefix = '../';
+    require_once __DIR__ . '/../components/layout_head.php';
+    require_once __DIR__ . '/../components/ui_helpers.php';
+    ?>
 </head>
 <body>
+    <?php
+    $pageTitle = 'Transaction History';
+    $pageSubtitle = 'Review all incoming deposits and transfers on your account';
+    $activePage = 'transactions.php';
+    require_once __DIR__ . '/../components/customer_nav.php';
+    ?>
 
-    <?php require_once __DIR__ . '/../components/customer_nav.php'; ?>
+    <section class="cb-card">
+        <div class="cb-card-header">
+            <div>
+                <h2 class="cb-card-title">Account Transactions</h2>
+                <div class="cb-account-pill mt-2">
+                    <span>Account Number:</span>
+                    <strong><?= htmlspecialchars($account['account_number'], ENT_QUOTES, 'UTF-8') ?></strong>
+                </div>
+            </div>
 
-    <h1>Transaction History</h1>
+            <div class="cb-filter-group" role="group" aria-label="Filter transactions by date">
+                <a
+                    href="transactions.php?filter=all"
+                    class="cb-filter-link<?= $filter === 'all' ? ' is-active' : '' ?>"
+                    <?= $filter === 'all' ? 'aria-current="true"' : '' ?>
+                >
+                    All Transactions
+                </a>
+                <a
+                    href="transactions.php?filter=7days"
+                    class="cb-filter-link<?= $filter === '7days' ? ' is-active' : '' ?>"
+                    <?= $filter === '7days' ? 'aria-current="true"' : '' ?>
+                >
+                    Last 7 Days
+                </a>
+            </div>
+        </div>
 
-    <p>Account Number:
-        <?= htmlspecialchars($account['account_number']) ?>
-    </p>
+        <?php if (empty($transactions)): ?>
+            <div class="cb-empty-state">
+                <div class="cb-empty-icon" aria-hidden="true">
+                    <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/>
+                        <path d="M8 7h8"/>
+                        <path d="M8 11h8"/>
+                        <path d="M8 15h5"/>
+                    </svg>
+                </div>
+                <h3 class="cb-empty-title">No transactions found</h3>
+                <p class="cb-empty-text">
+                    <?= $filter === '7days'
+                        ? 'There are no transactions recorded in the last 7 days.'
+                        : 'You do not have any transactions recorded yet.' ?>
+                </p>
+                <div class="d-flex justify-content-center gap-2 flex-wrap">
+                    <?php if ($filter === '7days'): ?>
+                        <a href="transactions.php?filter=all" class="cb-btn cb-btn-outline">View All Transactions</a>
+                    <?php endif; ?>
+                    <a href="fund.php" class="cb-btn cb-btn-primary">Fund Account</a>
+                </div>
+            </div>
+        <?php else: ?>
+            <div class="cb-table-wrap">
+                <table class="cb-table">
+                    <thead>
+                        <tr>
+                            <th>Reference</th>
+                            <th>Type</th>
+                            <th>Amount</th>
+                            <th>Status</th>
+                            <th>Date &amp; Time</th>
+                            <th>Narration</th>
+                        </tr>
+                    </thead>
 
-    <!-- Transaction filters -->
-    <a href="transactions.php?filter=all">All Transactions</a> |
-    <a href="transactions.php?filter=7days">Last 7 Days</a>
+                    <tbody>
+                        <?php foreach ($transactions as $transaction): ?>
+                            <?php
+                            if ($transaction['type'] === 'deposit') {
+                                $direction = 'Deposit';
+                            } elseif (
+                                (int) $transaction['source_account_id'] === $accountId
+                            ) {
+                                $direction = 'Sent';
+                            } else {
+                                $direction = 'Received';
+                            }
 
-    <hr>
+                            $isIncoming = ($direction === 'Deposit' || $direction === 'Received');
 
-    <?php if (empty($transactions)): ?>
+                            $amountNaira = number_format(
+                                $transaction['amount'] / 100,
+                                2
+                            );
 
-        <p>No transactions found.</p>
+                            $date = new DateTime($transaction['created_at']);
+                            $date->setTimezone(
+                                new DateTimeZone('Africa/Lagos')
+                            );
+                            ?>
 
-    <?php else: ?>
+                            <tr>
+                                <td>
+                                    <span class="cb-mono"><?= htmlspecialchars($transaction['reference'], ENT_QUOTES, 'UTF-8') ?></span>
+                                </td>
 
-        <table border="1" cellpadding="10" cellspacing="0">
+                                <td>
+                                    <?= cbRenderDirectionBadge($direction, $isIncoming) ?>
+                                </td>
 
-            <thead>
-                <tr>
-                    <th>Reference</th>
-                    <th>Type</th>
-                    <th>Amount</th>
-                    <th>Status</th>
-                    <th>Date</th>
-                    <th>Narration</th>
-                </tr>
-            </thead>
+                                <td>
+                                    <span class="<?= $isIncoming ? 'cb-amount-in' : 'cb-amount-out' ?>">
+                                        <?= $isIncoming ? '+' : '-' ?>₦<?= $amountNaira ?>
+                                    </span>
+                                </td>
 
-            <tbody>
+                                <td>
+                                    <?= cbRenderStatusBadge($transaction['status']) ?>
+                                </td>
 
-                <?php foreach ($transactions as $transaction): ?>
+                                <td style="color: var(--cb-text-secondary); white-space: nowrap;">
+                                    <?= $date->format('d M Y, h:i A') ?>
+                                </td>
 
-                    <?php
-                    if ($transaction['type'] === 'deposit') {
-                        $direction = 'Deposit';
-                    } elseif (
-                        (int) $transaction['source_account_id'] === $accountId
-                    ) {
-                        $direction = 'Sent';
-                    } else {
-                        $direction = 'Received';
-                    }
+                                <td style="color: var(--cb-text-secondary); max-width: 260px;">
+                                    <?= htmlspecialchars($transaction['narration'] ?? '—', ENT_QUOTES, 'UTF-8') ?>
+                                </td>
+                            </tr>
+                        <?php endforeach; ?>
+                    </tbody>
+                </table>
+            </div>
+        <?php endif; ?>
+    </section>
 
-                    $amountNaira = number_format(
-                        $transaction['amount'] / 100,
-                        2
-                    );
-
-                    $date = new DateTime($transaction['created_at']);
-                    $date->setTimezone(
-                        new DateTimeZone('Africa/Lagos')
-                    );
-                    ?>
-
-                    <tr>
-                        <td>
-                            <?= htmlspecialchars($transaction['reference']) ?>
-                        </td>
-
-                        <td>
-                            <?= htmlspecialchars($direction) ?>
-                        </td>
-
-                        <td>
-                            ₦<?= $amountNaira ?>
-                        </td>
-
-                        <td>
-                            <?= htmlspecialchars($transaction['status']) ?>
-                        </td>
-
-                        <td>
-                            <?= $date->format('d M Y, h:i A') ?>
-                        </td>
-
-                        <td>
-                            <?= htmlspecialchars($transaction['narration'] ?? '—') ?>
-                        </td>
-                    </tr>
-
-                <?php endforeach; ?>
-
-            </tbody>
-
-        </table>
-
-    <?php endif; ?>
-
+    <?php require_once __DIR__ . '/../components/layout_footer.php'; ?>
 </body>
 </html>

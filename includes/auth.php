@@ -1,4 +1,3 @@
-
 <?php
 
 require_once __DIR__ . '/init.php';
@@ -49,7 +48,7 @@ function requireAuth(?string $requiredRole = null): array
     $userId = (int) $_SESSION['user_id'];
 
     $stmt = $conn->prepare(
-        "SELECT id, first_name, last_name, email, role, photo
+        "SELECT id, first_name, last_name, email, role, photo, session_version
          FROM users
          WHERE id = ?
          LIMIT 1"
@@ -66,6 +65,36 @@ function requireAuth(?string $requiredRole = null): array
     // Reject deleted or invalid accounts.
     if (!$user) {
         $_SESSION = [];
+        session_destroy();
+
+        header('Location: ../login.php');
+        exit;
+    }
+
+    // Invalidate sessions whose version is missing or no longer matches the database.
+    if (
+        !isset($_SESSION['session_version']) ||
+        (int) $_SESSION['session_version'] !== (int) $user['session_version']
+    ) {
+        $_SESSION = [];
+
+        if (ini_get('session.use_cookies')) {
+            $params = session_get_cookie_params();
+
+            setcookie(
+                session_name(),
+                '',
+                [
+                    'expires' => time() - 42000,
+                    'path' => $params['path'],
+                    'domain' => $params['domain'],
+                    'secure' => $params['secure'],
+                    'httponly' => $params['httponly'],
+                    'samesite' => $params['samesite'] ?? 'Lax',
+                ]
+            );
+        }
+
         session_destroy();
 
         header('Location: ../login.php');

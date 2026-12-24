@@ -339,6 +339,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 // STEP 12: Commit all three operations.
                 $conn->commit();
 
+                // Invalidate transaction caches for both sender and recipient after commit.
+                invalidateAccountTransactionCaches($senderAccountId);
+                invalidateAccountTransactionCaches($recipientAccountId);
+
                 // Save a success message for the redirected page.
                 $_SESSION['transfer_success'] =
                     'Transfer completed successfully! Reference: '
@@ -394,134 +398,179 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-
     <title>Transfer Money | Classroom Bank</title>
+    <?php
+    $assetPrefix = '../';
+    require_once __DIR__ . '/../components/layout_head.php';
+    ?>
 </head>
 
 <body>
+    <?php
+    $pageTitle = 'Transfer Money';
+    $pageSubtitle = 'Send funds securely to another Classroom Bank account';
+    $activePage = 'transfer.php';
+    require_once __DIR__ . '/../components/customer_nav.php';
+    ?>
 
-    <?php require_once __DIR__ . '/../components/customer_nav.php'; ?>
+    <div class="row g-4">
+        <div class="col-lg-7">
+            <section class="cb-card">
+                <div class="cb-card-header">
+                    <div>
+                        <h2 class="cb-card-title">Transfer Details</h2>
+                        <p class="cb-card-subtitle">Enter the recipient's 10-digit account number and transfer amount.</p>
+                    </div>
+                </div>
 
-    <h1>Transfer Money</h1>
+                <?php if ($error !== ''): ?>
+                    <div class="cb-alert cb-alert-danger" role="alert">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <circle cx="12" cy="12" r="10"/>
+                            <line x1="12" x2="12" y1="8" y2="12"/>
+                            <line x1="12" x2="12.01" y1="16" y2="16"/>
+                        </svg>
+                        <div><?= htmlspecialchars($error, ENT_QUOTES, 'UTF-8') ?></div>
+                    </div>
+                <?php endif; ?>
 
-    <p>
-        Available Balance:
-        ₦<?= number_format(
-            (int) $senderAccount['balance'] / 100,
-            2
-        ) ?>
-    </p>
+                <?php if ($success !== ''): ?>
+                    <div class="cb-alert cb-alert-success" role="status">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/>
+                            <polyline points="22 4 12 14.01 9 11.01"/>
+                        </svg>
+                        <div>
+                            <div class="fw-semibold mb-1">Transfer Completed</div>
+                            <div><?= htmlspecialchars($success, ENT_QUOTES, 'UTF-8') ?></div>
+                        </div>
+                    </div>
+                <?php endif; ?>
 
-    <?php if ($error !== ''): ?>
+                <form method="POST" action="" class="d-flex flex-column gap-3">
+                    <input
+                        type="hidden"
+                        name="csrf_token"
+                        value="<?= htmlspecialchars($_SESSION['csrf_token'], ENT_QUOTES, 'UTF-8') ?>"
+                    >
 
-        <p>
-            <?= htmlspecialchars(
-                $error,
-                ENT_QUOTES,
-                'UTF-8'
-            ) ?>
-        </p>
+                    <div>
+                        <label for="account_number" class="cb-form-label">Recipient Account Number</label>
+                        <input
+                            type="text"
+                            id="account_number"
+                            name="account_number"
+                            class="cb-form-control cb-mono"
+                            maxlength="10"
+                            inputmode="numeric"
+                            placeholder="10-digit account number"
+                            required
+                            value="<?= htmlspecialchars($recipientAccountNumber, ENT_QUOTES, 'UTF-8') ?>"
+                        >
+                        <div class="cb-form-hint">Must be an active 10-digit Classroom Bank account number.</div>
+                    </div>
 
-    <?php endif; ?>
+                    <div>
+                        <label for="amount" class="cb-form-label">Amount (₦)</label>
+                        <div class="cb-input-group">
+                            <span class="cb-input-prefix" aria-hidden="true">₦</span>
+                            <input
+                                type="text"
+                                id="amount"
+                                name="amount"
+                                class="cb-form-control cb-tabular"
+                                inputmode="decimal"
+                                placeholder="e.g. 1500.50"
+                                required
+                                value="<?= htmlspecialchars($amountInput, ENT_QUOTES, 'UTF-8') ?>"
+                            >
+                        </div>
+                        <div class="cb-form-hint">Enter a positive amount up to your available balance.</div>
+                    </div>
 
-    <?php if ($success !== ''): ?>
+                    <div>
+                        <label for="narration" class="cb-form-label">Narration <span style="color: var(--cb-text-muted); font-weight: 400;">(Optional)</span></label>
+                        <textarea
+                            id="narration"
+                            name="narration"
+                            class="cb-form-control"
+                            rows="3"
+                            maxlength="255"
+                            placeholder="Add a brief note for this transfer"
+                        ><?= htmlspecialchars($narration, ENT_QUOTES, 'UTF-8') ?></textarea>
+                        <div class="cb-form-hint">Maximum 255 characters.</div>
+                    </div>
 
-        <p>
-            <?= htmlspecialchars(
-                $success,
-                ENT_QUOTES,
-                'UTF-8'
-            ) ?>
-        </p>
-
-    <?php endif; ?>
-
-    <form method="POST" action="">
-
-        <input
-            type="hidden"
-            name="csrf_token"
-            value="<?= htmlspecialchars(
-                $_SESSION['csrf_token'],
-                ENT_QUOTES,
-                'UTF-8'
-            ) ?>"
-        >
-
-        <div>
-
-            <label for="account_number">
-                Recipient Account Number
-            </label>
-
-            <input
-                type="text"
-                id="account_number"
-                name="account_number"
-                maxlength="10"
-                inputmode="numeric"
-                required
-                value="<?= htmlspecialchars(
-                    $recipientAccountNumber,
-                    ENT_QUOTES,
-                    'UTF-8'
-                ) ?>"
-            >
-
+                    <div class="d-flex flex-wrap align-items-center gap-3 mt-2">
+                        <button type="submit" class="cb-btn cb-btn-primary cb-btn-lg">
+                            <span>Confirm &amp; Transfer Money</span>
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <line x1="5" x2="19" y1="12" y2="12"/>
+                                <polyline points="12 5 19 12 12 19"/>
+                            </svg>
+                        </button>
+                        <a href="dashboard.php" class="cb-btn cb-btn-outline">Cancel</a>
+                    </div>
+                </form>
+            </section>
         </div>
 
-        <br>
+        <div class="col-lg-5">
+            <div class="d-flex flex-column gap-4">
+                <section class="cb-balance-card">
+                    <div class="cb-balance-label">Available Balance</div>
+                    <p class="cb-balance-amount" style="font-size: 1.85rem;">
+                        ₦<?= number_format((int) $senderAccount['balance'] / 100, 2) ?>
+                    </p>
+                    <div class="cb-account-pill">
+                        <span>From Account:</span>
+                        <strong><?= htmlspecialchars($senderAccount['account_number'], ENT_QUOTES, 'UTF-8') ?></strong>
+                    </div>
+                </section>
 
-        <div>
+                <section class="cb-card" aria-label="Transfer Confirmation Summary">
+                    <h2 class="cb-card-title mb-1">Transfer Confirmation Summary</h2>
+                    <p class="cb-card-subtitle mb-3">Review your details carefully before submitting.</p>
 
-            <label for="amount">
-                Amount (₦)
-            </label>
+                    <div class="cb-kv-list mb-3">
+                        <div class="cb-kv-row">
+                            <span class="cb-kv-label">Sender Account</span>
+                            <span class="cb-kv-value cb-mono"><?= htmlspecialchars($senderAccount['account_number'], ENT_QUOTES, 'UTF-8') ?></span>
+                        </div>
+                        <div class="cb-kv-row">
+                            <span class="cb-kv-label">Recipient Account</span>
+                            <span class="cb-kv-value cb-mono" id="cbSummaryAccount">
+                                <?= $recipientAccountNumber !== '' ? htmlspecialchars($recipientAccountNumber, ENT_QUOTES, 'UTF-8') : 'Not entered yet' ?>
+                            </span>
+                        </div>
+                        <div class="cb-kv-row">
+                            <span class="cb-kv-label">Amount</span>
+                            <span class="cb-kv-value cb-tabular" id="cbSummaryAmount">₦0.00</span>
+                        </div>
+                        <div class="cb-kv-row">
+                            <span class="cb-kv-label">Narration</span>
+                            <span class="cb-kv-value" id="cbSummaryNarration">
+                                <?= $narration !== '' ? htmlspecialchars($narration, ENT_QUOTES, 'UTF-8') : '—' ?>
+                            </span>
+                        </div>
+                    </div>
 
-            <input
-                type="text"
-                id="amount"
-                name="amount"
-                inputmode="decimal"
-                placeholder="e.g. 1500.50"
-                required
-                value="<?= htmlspecialchars(
-                    $amountInput,
-                    ENT_QUOTES,
-                    'UTF-8'
-                ) ?>"
-            >
-
+                    <div class="cb-alert cb-alert-warning mb-0">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/>
+                            <line x1="12" x2="12" y1="9" y2="13"/>
+                            <line x1="12" x2="12.01" y1="17" y2="17"/>
+                        </svg>
+                        <div style="font-size: 0.83rem;">
+                            Please verify the recipient's 10-digit account number and transfer amount. Completed transfers take effect immediately.
+                        </div>
+                    </div>
+                </section>
+            </div>
         </div>
+    </div>
 
-        <br>
-
-        <div>
-
-            <label for="narration">
-                Narration (Optional)
-            </label>
-
-            <textarea
-                id="narration"
-                name="narration"
-                maxlength="255"
-            ><?= htmlspecialchars(
-                $narration,
-                ENT_QUOTES,
-                'UTF-8'
-            ) ?></textarea>
-
-        </div>
-
-        <br>
-
-        <button type="submit">
-            Transfer Money
-        </button>
-
-    </form>
-
+    <?php require_once __DIR__ . '/../components/layout_footer.php'; ?>
 </body>
 
 </html>

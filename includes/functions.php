@@ -1,4 +1,3 @@
-
 <?php
 
 function cleanName(string $name): string

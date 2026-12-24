@@ -293,6 +293,9 @@ if ($transaction['status'] === 'successful') {
                         // Commit both database changes together.
                         $conn->commit();
 
+                        // Invalidate the customer's transaction caches after committing the verified deposit.
+                        invalidateAccountTransactionCaches($accountId);
+
                         $message = 'Payment verified and your account has been credited successfully!';
                     }
 
@@ -377,47 +380,90 @@ if ($latestTransaction) {
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-
     <title>Payment Verification | Classroom Bank</title>
+    <?php
+    $assetPrefix = '../';
+    require_once __DIR__ . '/../components/layout_head.php';
+    require_once __DIR__ . '/../components/ui_helpers.php';
+    ?>
 </head>
 
 <body>
+    <?php
+    $pageTitle = 'Payment Verification';
+    $pageSubtitle = 'Paystack deposit verification receipt';
+    $activePage = 'verify-payment.php';
+    require_once __DIR__ . '/../components/customer_nav.php';
+    ?>
 
-    <?php require_once __DIR__ . '/../components/customer_nav.php'; ?>
+    <div class="row justify-content-center">
+        <div class="col-lg-7">
+            <section class="cb-card">
+                <div class="cb-card-header">
+                    <div>
+                        <h2 class="cb-card-title">Deposit Verification Status</h2>
+                        <p class="cb-card-subtitle">Summary of your verified Paystack transaction</p>
+                    </div>
+                    <?= cbRenderStatusBadge($transaction['status']) ?>
+                </div>
 
-    <h1>Payment Verification</h1>
+                <?php if ($error !== ''): ?>
+                    <div class="cb-alert cb-alert-danger" role="alert">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <circle cx="12" cy="12" r="10"/>
+                            <line x1="12" x2="12" y1="8" y2="12"/>
+                            <line x1="12" x2="12.01" y1="16" y2="16"/>
+                        </svg>
+                        <div><?= htmlspecialchars($error, ENT_QUOTES, 'UTF-8') ?></div>
+                    </div>
+                <?php endif; ?>
 
-    <?php if ($error !== ''): ?>
-        <p>
-            <?= htmlspecialchars($error, ENT_QUOTES, 'UTF-8') ?>
-        </p>
-    <?php endif; ?>
+                <?php if ($message !== ''): ?>
+                    <?php $isSuccessStatus = ($transaction['status'] === 'successful'); ?>
+                    <div class="cb-alert <?= $isSuccessStatus ? 'cb-alert-success' : 'cb-alert-info' ?>" role="status">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <?php if ($isSuccessStatus): ?>
+                                <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/>
+                                <polyline points="22 4 12 14.01 9 11.01"/>
+                            <?php else: ?>
+                                <circle cx="12" cy="12" r="10"/>
+                                <line x1="12" x2="12" y1="16" y2="12"/>
+                                <line x1="12" x2="12.01" y1="8" y2="8"/>
+                            <?php endif; ?>
+                        </svg>
+                        <div><?= htmlspecialchars($message, ENT_QUOTES, 'UTF-8') ?></div>
+                    </div>
+                <?php endif; ?>
 
-    <?php if ($message !== ''): ?>
-        <p>
-            <?= htmlspecialchars($message, ENT_QUOTES, 'UTF-8') ?>
-        </p>
-    <?php endif; ?>
+                <div class="cb-kv-list mb-4">
+                    <div class="cb-kv-row">
+                        <span class="cb-kv-label">Transaction Reference</span>
+                        <span class="cb-kv-value cb-mono"><?= htmlspecialchars($reference, ENT_QUOTES, 'UTF-8') ?></span>
+                    </div>
+                    <div class="cb-kv-row">
+                        <span class="cb-kv-label">Deposit Amount</span>
+                        <span class="cb-kv-value cb-tabular" style="font-size: 1.15rem; color: var(--cb-primary);">
+                            ₦<?= number_format((int) $transaction['amount'] / 100, 2) ?>
+                        </span>
+                    </div>
+                    <div class="cb-kv-row">
+                        <span class="cb-kv-label">Current Transaction Status</span>
+                        <span class="cb-kv-value"><?= cbRenderStatusBadge($transaction['status']) ?></span>
+                    </div>
+                </div>
 
-    <p>
-        Transaction Reference:
-        <?= htmlspecialchars($reference, ENT_QUOTES, 'UTF-8') ?>
-    </p>
+                <div class="d-flex flex-wrap gap-2">
+                    <a href="dashboard.php" class="cb-btn cb-btn-primary">Return to Dashboard</a>
+                    <a href="transactions.php" class="cb-btn cb-btn-outline">View Transactions</a>
+                    <?php if ($transaction['status'] === 'pending'): ?>
+                        <a href="pending-deposits.php" class="cb-btn cb-btn-soft">Pending Deposits</a>
+                    <?php endif; ?>
+                </div>
+            </section>
+        </div>
+    </div>
 
-    <p>
-        Deposit Amount:
-        ₦<?= number_format((int) $transaction['amount'] / 100, 2) ?>
-    </p>
-
-    <p>
-        Current Transaction Status:
-        <?= htmlspecialchars($transaction['status'], ENT_QUOTES, 'UTF-8') ?>
-    </p>
-
-    <p>
-        <a href="dashboard.php">Return to Dashboard</a>
-    </p>
-
+    <?php require_once __DIR__ . '/../components/layout_footer.php'; ?>
 </body>
 
 </html>

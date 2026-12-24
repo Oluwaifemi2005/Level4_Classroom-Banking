@@ -110,6 +110,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $stmt->execute();
         $stmt->close();
 
+        // Invalidate the customer's transaction caches after saving the pending deposit.
+        invalidateAccountTransactionCaches($destinationAccountId);
+
 
 
 
@@ -199,57 +202,134 @@ curl_close($ch);
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Fund Account | Classroom Bank</title>
+    <?php
+    $assetPrefix = '../';
+    require_once __DIR__ . '/../components/layout_head.php';
+    ?>
 </head>
 
 <body>
+    <?php
+    $pageTitle = 'Fund Account';
+    $pageSubtitle = 'Add money to your Classroom Bank balance using Paystack';
+    $activePage = 'fund.php';
+    require_once __DIR__ . '/../components/customer_nav.php';
 
-    <?php require_once __DIR__ . '/../components/customer_nav.php'; ?>
+    $currentBalanceKobo = (int) $account['balance'];
+    $currentBalanceNaira = number_format(intdiv($currentBalanceKobo, 100)) . '.' . str_pad((string) ($currentBalanceKobo % 100), 2, '0', STR_PAD_LEFT);
+    ?>
 
-    <h1>Fund Your Account</h1>
+    <div class="row g-4">
+        <div class="col-lg-7">
+            <section class="cb-card">
+                <div class="cb-card-header">
+                    <div>
+                        <h2 class="cb-card-title">Deposit Details</h2>
+                        <p class="cb-card-subtitle">Enter the amount you want to deposit into your account.</p>
+                    </div>
+                </div>
 
-    <p>
-        Account Number:
-        <?= htmlspecialchars($account['account_number'], ENT_QUOTES, 'UTF-8') ?>
-    </p>
+                <?php if ($error !== ''): ?>
+                    <div class="cb-alert cb-alert-danger" role="alert">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <circle cx="12" cy="12" r="10"/>
+                            <line x1="12" x2="12" y1="8" y2="12"/>
+                            <line x1="12" x2="12.01" y1="16" y2="16"/>
+                        </svg>
+                        <div><?= htmlspecialchars($error, ENT_QUOTES, 'UTF-8') ?></div>
+                    </div>
+                <?php endif; ?>
 
-    <p>Enter the amount you want to deposit.</p>
+                <?php if ($success !== ''): ?>
+                    <div class="cb-alert cb-alert-success" role="status">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/>
+                            <polyline points="22 4 12 14.01 9 11.01"/>
+                        </svg>
+                        <div><?= htmlspecialchars($success, ENT_QUOTES, 'UTF-8') ?></div>
+                    </div>
+                <?php endif; ?>
 
-    <?php if ($error !== ''): ?>
-        <p><?= htmlspecialchars($error, ENT_QUOTES, 'UTF-8') ?></p>
-    <?php endif; ?>
+                <form action="" method="POST" class="d-flex flex-column gap-4">
+                    <input
+                        type="hidden"
+                        name="csrf_token"
+                        value="<?= htmlspecialchars($_SESSION['csrf_token'], ENT_QUOTES, 'UTF-8') ?>"
+                    >
 
-    <?php if ($success !== ''): ?>
-        <p>
-            <?= htmlspecialchars($success, ENT_QUOTES, 'UTF-8') ?>
-        </p>
-    <?php endif; ?>
+                    <div>
+                        <label for="amount" class="cb-form-label">Amount (₦)</label>
+                        <div class="cb-input-group">
+                            <span class="cb-input-prefix" aria-hidden="true">₦</span>
+                            <input
+                                type="number"
+                                id="amount"
+                                name="amount"
+                                class="cb-form-control cb-tabular"
+                                min="0.01"
+                                step="0.01"
+                                placeholder="e.g. 5000.00"
+                                required
+                            >
+                        </div>
+                        <div class="cb-form-hint">
+                            Enter an amount greater than zero with up to two decimal places (NGN).
+                        </div>
+                    </div>
 
-    <form action="" method="POST">
-
-        <input
-            type="hidden"
-            name="csrf_token"
-            value="<?= htmlspecialchars($_SESSION['csrf_token'], ENT_QUOTES, 'UTF-8') ?>"
-        >
-
-        <div>
-            <label for="amount">Amount (₦)</label>
-
-            <input
-                type="number"
-                id="amount"
-                name="amount"
-                min="0.01"
-                step="0.01"
-                placeholder="Enter amount"
-                required
-            >
+                    <div class="d-flex flex-wrap align-items-center gap-3">
+                        <button type="submit" class="cb-btn cb-btn-accent cb-btn-lg">
+                            <span>Continue to Payment</span>
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <line x1="5" x2="19" y1="12" y2="12"/>
+                                <polyline points="12 5 19 12 12 19"/>
+                            </svg>
+                        </button>
+                        <a href="dashboard.php" class="cb-btn cb-btn-outline">Cancel</a>
+                    </div>
+                </form>
+            </section>
         </div>
 
-        <button type="submit">Continue to Payment</button>
+        <div class="col-lg-5">
+            <div class="d-flex flex-column gap-4">
+                <section class="cb-balance-card">
+                    <div class="cb-balance-label">Destination Account</div>
+                    <p class="cb-balance-amount" style="font-size: 1.75rem;">₦<?= $currentBalanceNaira ?></p>
+                    <div class="cb-account-pill">
+                        <span>Account Number:</span>
+                        <strong><?= htmlspecialchars($account['account_number'], ENT_QUOTES, 'UTF-8') ?></strong>
+                    </div>
+                </section>
 
-    </form>
+                <section class="cb-card">
+                    <h2 class="cb-card-title mb-3">How Account Funding Works</h2>
+                    <ol class="cb-steps">
+                        <li>
+                            <span class="cb-step-num">1</span>
+                            <span>Enter your desired deposit amount in Naira and click <strong>Continue to Payment</strong>.</span>
+                        </li>
+                        <li>
+                            <span class="cb-step-num">2</span>
+                            <span>You will be redirected to Paystack's secure checkout page to authorize the payment.</span>
+                        </li>
+                        <li>
+                            <span class="cb-step-num">3</span>
+                            <span>After checkout, Classroom Bank verifies your payment with Paystack before crediting your account.</span>
+                        </li>
+                    </ol>
 
+                    <div class="mt-4 pt-3" style="border-top: 1px solid var(--cb-border); font-size: 0.84rem; color: var(--cb-text-muted);">
+                        Interrupted during checkout?
+                        <a href="pending-deposits.php" class="fw-semibold" style="color: var(--cb-primary);">View Pending Deposits</a>
+                        to recheck a payment status.
+                    </div>
+                </section>
+            </div>
+        </div>
+    </div>
+
+    <?php require_once __DIR__ . '/../components/layout_footer.php'; ?>
 </body>
 
 </html>

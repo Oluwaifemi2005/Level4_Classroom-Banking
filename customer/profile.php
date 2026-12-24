@@ -194,142 +194,224 @@ if (
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>My Profile</title>
+    <title>My Profile | Classroom Bank</title>
+    <?php
+    $assetPrefix = '../';
+    require_once __DIR__ . '/../components/layout_head.php';
+    ?>
 </head>
 <body>
+    <?php
+    $pageTitle = 'My Profile';
+    $pageSubtitle = 'Manage your personal details and profile photo';
+    $activePage = 'profile.php';
+    require_once __DIR__ . '/../components/customer_nav.php';
+    ?>
 
-    <?php require_once __DIR__ . '/../components/customer_nav.php'; ?>
+    <section class="cb-card mb-4">
+        <div class="d-flex flex-column flex-sm-row align-items-sm-center gap-4">
+            <?php if (!empty($user['photo'])): ?>
+                <img
+                    src="../uploads/<?= htmlspecialchars($user['photo'], ENT_QUOTES, 'UTF-8') ?>"
+                    alt="Profile Photo"
+                    class="cb-avatar-xl"
+                >
+            <?php else: ?>
+                <img
+                    src="../assets/default-avatar.svg"
+                    alt="Default Profile Photo"
+                    class="cb-avatar-xl"
+                >
+            <?php endif; ?>
 
-    <h1>My Profile</h1>
+            <div class="flex-grow-1">
+                <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                    <h2 class="mb-0 fw-bold" style="font-size: 1.35rem; letter-spacing: -0.02em;">
+                        <?= htmlspecialchars($user['first_name'] . ' ' . $user['last_name'], ENT_QUOTES, 'UTF-8') ?>
+                    </h2>
+                    <span class="cb-badge cb-badge-success">Customer</span>
+                </div>
+                <p class="mb-2" style="color: var(--cb-text-muted); font-size: 0.92rem;">
+                    <?= htmlspecialchars($user['email'], ENT_QUOTES, 'UTF-8') ?>
+                </p>
+                <div class="cb-account-pill mt-0">
+                    <span>Account Number:</span>
+                    <strong><?= htmlspecialchars($account['account_number'], ENT_QUOTES, 'UTF-8') ?></strong>
+                    <button
+                        type="button"
+                        class="cb-copy-btn"
+                        data-copy-text="<?= htmlspecialchars($account['account_number'], ENT_QUOTES, 'UTF-8') ?>"
+                        aria-label="Copy account number"
+                    >
+                        Copy
+                    </button>
+                </div>
+            </div>
+        </div>
+    </section>
 
-    <h3>Personal Information</h3>
+    <div class="row g-4">
+        <div class="col-lg-7">
+            <section class="cb-card h-100">
+                <div class="cb-card-header">
+                    <div>
+                        <h2 class="cb-card-title">Personal Information</h2>
+                        <p class="cb-card-subtitle">Your current account holder details</p>
+                    </div>
+                </div>
 
-    <p>
-        <strong>First Name:</strong>
-        <?= htmlspecialchars($user['first_name']) ?>
-    </p>
+                <div class="cb-kv-list mb-4">
+                    <div class="cb-kv-row">
+                        <span class="cb-kv-label">First Name</span>
+                        <span class="cb-kv-value"><?= htmlspecialchars($user['first_name'], ENT_QUOTES, 'UTF-8') ?></span>
+                    </div>
+                    <div class="cb-kv-row">
+                        <span class="cb-kv-label">Last Name</span>
+                        <span class="cb-kv-value"><?= htmlspecialchars($user['last_name'], ENT_QUOTES, 'UTF-8') ?></span>
+                    </div>
+                    <div class="cb-kv-row">
+                        <span class="cb-kv-label">Email Address</span>
+                        <span class="cb-kv-value"><?= htmlspecialchars($user['email'], ENT_QUOTES, 'UTF-8') ?></span>
+                    </div>
+                    <div class="cb-kv-row">
+                        <span class="cb-kv-label">Account Number</span>
+                        <span class="cb-kv-value cb-mono"><?= htmlspecialchars($account['account_number'], ENT_QUOTES, 'UTF-8') ?></span>
+                    </div>
+                </div>
 
-    <p>
-        <strong>Last Name:</strong>
-        <?= htmlspecialchars($user['last_name']) ?>
-    </p>
+                <details class="cb-details"<?= ($success || $error) ? ' open' : '' ?>>
+                    <summary>Edit Personal Information</summary>
+                    <div class="cb-details-body">
+                        <?php if ($success): ?>
+                            <div class="cb-alert cb-alert-success" role="status">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/>
+                                    <polyline points="22 4 12 14.01 9 11.01"/>
+                                </svg>
+                                <div><?= htmlspecialchars($success, ENT_QUOTES, 'UTF-8') ?></div>
+                            </div>
+                        <?php endif; ?>
 
-    <p>
-        <strong>Email:</strong>
-        <?= htmlspecialchars($user['email']) ?>
-    </p>
+                        <?php if ($error): ?>
+                            <div class="cb-alert cb-alert-danger" role="alert">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <circle cx="12" cy="12" r="10"/>
+                                    <line x1="12" x2="12" y1="8" y2="12"/>
+                                    <line x1="12" x2="12.01" y1="16" y2="16"/>
+                                </svg>
+                                <div><?= htmlspecialchars($error, ENT_QUOTES, 'UTF-8') ?></div>
+                            </div>
+                        <?php endif; ?>
 
-    <p>
-        <strong>Account Number:</strong>
-        <?= htmlspecialchars($account['account_number']) ?>
-    </p>
+                        <form method="POST" action="" class="d-flex flex-column gap-3">
+                            <input
+                                type="hidden"
+                                name="csrf_token"
+                                value="<?= htmlspecialchars($_SESSION['csrf_token'], ENT_QUOTES, 'UTF-8') ?>"
+                            >
 
+                            <div class="row g-3">
+                                <div class="col-sm-6">
+                                    <label for="first_name" class="cb-form-label">First Name</label>
+                                    <input
+                                        type="text"
+                                        id="first_name"
+                                        name="first_name"
+                                        class="cb-form-control"
+                                        value="<?= htmlspecialchars($user['first_name'], ENT_QUOTES, 'UTF-8') ?>"
+                                        required
+                                    >
+                                </div>
 
-    
-<details>
-    <summary>Edit Personal Information</summary>
+                                <div class="col-sm-6">
+                                    <label for="last_name" class="cb-form-label">Last Name</label>
+                                    <input
+                                        type="text"
+                                        id="last_name"
+                                        name="last_name"
+                                        class="cb-form-control"
+                                        value="<?= htmlspecialchars($user['last_name'], ENT_QUOTES, 'UTF-8') ?>"
+                                        required
+                                    >
+                                </div>
+                            </div>
 
-    <?php if ($success): ?>
-        <p style="color: green;">
-            <?= htmlspecialchars($success) ?>
-        </p>
-    <?php endif; ?>
+                            <div>
+                                <button type="submit" class="cb-btn cb-btn-primary">Save Changes</button>
+                            </div>
+                        </form>
+                    </div>
+                </details>
+            </section>
+        </div>
 
-    <?php if ($error): ?>
-        <p style="color: red;">
-            <?= htmlspecialchars($error) ?>
-        </p>
-    <?php endif; ?>
+        <div class="col-lg-5">
+            <section class="cb-card h-100">
+                <div class="cb-card-header">
+                    <div>
+                        <h2 class="cb-card-title">Update Profile Photo</h2>
+                        <p class="cb-card-subtitle">Upload a PNG or JPEG photo (maximum 2 MB)</p>
+                    </div>
+                </div>
 
-    <form method="POST" action="">
+                <?php if ($photoSuccess): ?>
+                    <div class="cb-alert cb-alert-success" role="status">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/>
+                            <polyline points="22 4 12 14.01 9 11.01"/>
+                        </svg>
+                        <div><?= htmlspecialchars($photoSuccess, ENT_QUOTES, 'UTF-8') ?></div>
+                    </div>
+                <?php endif; ?>
 
-        <input
-            type="hidden"
-            name="csrf_token"
-            value="<?= htmlspecialchars($_SESSION['csrf_token']) ?>"
-        >
+                <?php if ($photoError): ?>
+                    <div class="cb-alert cb-alert-danger" role="alert">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <circle cx="12" cy="12" r="10"/>
+                            <line x1="12" x2="12" y1="8" y2="12"/>
+                            <line x1="12" x2="12.01" y1="16" y2="16"/>
+                        </svg>
+                        <div><?= htmlspecialchars($photoError, ENT_QUOTES, 'UTF-8') ?></div>
+                    </div>
+                <?php endif; ?>
 
-        <label for="first_name">First Name</label><br>
-        <input
-            type="text"
-            id="first_name"
-            name="first_name"
-            value="<?= htmlspecialchars($user['first_name']) ?>"
-            required
-        >
+                <form method="POST" enctype="multipart/form-data" class="d-flex flex-column gap-3">
+                    <input
+                        type="hidden"
+                        name="csrf_token"
+                        value="<?= htmlspecialchars($_SESSION['csrf_token'], ENT_QUOTES, 'UTF-8') ?>"
+                    >
 
-        <br><br>
+                    <div>
+                        <label for="photo" class="cb-form-label">Choose a profile photo</label>
+                        <input
+                            type="file"
+                            name="photo"
+                            id="photo"
+                            class="form-control cb-form-control"
+                            accept="image/png, image/jpeg"
+                            required
+                        >
+                        <div class="cb-form-hint" id="cbPhotoFilename">
+                            Only PNG and JPEG images up to 2 MB are accepted.
+                        </div>
+                    </div>
 
-        <label for="last_name">Last Name</label><br>
-        <input
-            type="text"
-            id="last_name"
-            name="last_name"
-            value="<?= htmlspecialchars($user['last_name']) ?>"
-            required
-        >
+                    <div>
+                        <button type="submit" name="upload_photo" class="cb-btn cb-btn-accent w-100">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                                <polyline points="17 8 12 3 7 8"/>
+                                <line x1="12" x2="12" y1="3" y2="15"/>
+                            </svg>
+                            <span>Upload Photo</span>
+                        </button>
+                    </div>
+                </form>
+            </section>
+        </div>
+    </div>
 
-        <br><br>
-
-        <button type="submit">Save Changes</button>
-
-    </form>
-</details>
-
-<h3>Update Profile Photo</h3>
-
-<form method="POST" enctype="multipart/form-data">
-<input
-    type="hidden"
-    name="csrf_token"
-    value="<?= htmlspecialchars($_SESSION['csrf_token']) ?>"
->
-
-<label for="photo">Choose a profile photo:</label>
-
-<input
-    type="file"
-    name="photo"
-    id="photo"
-    accept="image/png, image/jpeg"
-    required
->
-
-<button type="submit" name="upload_photo">
-    Upload Photo
-</button>
-</form>
-
-    <h3>Profile Photo</h3>
-    <?php if ($photoSuccess): ?>
-    <p style="color: green;">
-        <?= htmlspecialchars($photoSuccess) ?>
-    </p>
-    <?php endif; ?>
-
-    <?php if ($photoError): ?>
-        <p style="color: red;">
-            <?= htmlspecialchars($photoError) ?>
-        </p>
-    <?php endif; ?>
-
-    <?php if (!empty($user['photo'])): ?>
-
-        <img
-            src="../uploads/<?= htmlspecialchars($user['photo']) ?>"
-            alt="Profile Photo"
-            width="150"
-        >
-
-    <?php else: ?>
-
-        <img
-            src="../assets/default-avatar.svg"
-            alt="Default Profile Photo"
-            width="150"
-        >
-
-    <?php endif; ?>
-
+    <?php require_once __DIR__ . '/../components/layout_footer.php'; ?>
 </body>
 </html>

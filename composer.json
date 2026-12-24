@@ -12,6 +12,8 @@
         }
     ],
     "require": {
-        "vlucas/phpdotenv": "^5.8"
+        "vlucas/phpdotenv": "^5.8",
+        "predis/predis": "^3.8",
+        "phpmailer/phpmailer": "^7.5"
     }
 }

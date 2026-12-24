@@ -4,7 +4,7 @@
 require_once __DIR__ . '/../includes/auth.php';
 
 // Only authenticated administrators can access this page.
-requireAuth('admin');
+$admin = requireAuth('admin');
 
 $error = '';
 $success = '';
@@ -151,88 +151,128 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Edit Customer | Admin</title>
+    <title>Edit Customer | Classroom Bank</title>
+    <?php
+    $assetPrefix = '../';
+    require_once __DIR__ . '/../components/layout_head.php';
+    ?>
 </head>
 <body>
+    <?php
+    $pageTitle = 'Edit Customer';
+    $pageSubtitle = 'Update personal information for customer #' . (int) $customerId;
+    $activePage = 'edit-customer.php';
+    require_once __DIR__ . '/../components/admin_nav.php';
+    ?>
 
-    <h1>Edit Customer</h1>
-
-    <p>
-        <a href="customers.php">Back to Customers</a>
-        |
-        <a href="view-customer.php?id=<?= (int) $customerId ?>">
-            View Customer
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-4">
+        <a href="customers.php" class="cb-btn cb-btn-outline cb-btn-sm">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <line x1="19" x2="5" y1="12" y2="12"/>
+                <polyline points="12 19 5 12 12 5"/>
+            </svg>
+            <span>Back to Customers</span>
         </a>
-    </p>
 
-    <?php if ($error): ?>
-        <p style="color: red;">
-            <?= htmlspecialchars($error, ENT_QUOTES, 'UTF-8') ?>
-        </p>
-    <?php endif; ?>
+        <a href="view-customer.php?id=<?= (int) $customerId ?>" class="cb-btn cb-btn-soft cb-btn-sm">
+            <span>View Customer Profile</span>
+        </a>
+    </div>
 
-    <?php if ($success): ?>
-        <p style="color: green;">
-            <?= htmlspecialchars($success, ENT_QUOTES, 'UTF-8') ?>
-        </p>
-    <?php endif; ?>
+    <div class="row justify-content-center">
+        <div class="col-lg-8">
+            <section class="cb-card">
+                <div class="cb-card-header">
+                    <div>
+                        <h2 class="cb-card-title">Customer Information</h2>
+                        <p class="cb-card-subtitle">Modify the customer's first name, last name or email address.</p>
+                    </div>
+                    <span class="cb-badge cb-badge-neutral cb-mono">ID #<?= (int) $customerId ?></span>
+                </div>
 
-    <form method="POST">
+                <?php if ($error): ?>
+                    <div class="cb-alert cb-alert-danger" role="alert">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <circle cx="12" cy="12" r="10"/>
+                            <line x1="12" x2="12" y1="8" y2="12"/>
+                            <line x1="12" x2="12.01" y1="16" y2="16"/>
+                        </svg>
+                        <div><?= htmlspecialchars($error, ENT_QUOTES, 'UTF-8') ?></div>
+                    </div>
+                <?php endif; ?>
 
-        <input
-            type="hidden"
-            name="csrf_token"
-            value="<?= htmlspecialchars($_SESSION['csrf_token'], ENT_QUOTES, 'UTF-8') ?>"
-        >
+                <?php if ($success): ?>
+                    <div class="cb-alert cb-alert-success" role="status">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/>
+                            <polyline points="22 4 12 14.01 9 11.01"/>
+                        </svg>
+                        <div><?= htmlspecialchars($success, ENT_QUOTES, 'UTF-8') ?></div>
+                    </div>
+                <?php endif; ?>
 
-        <div>
-            <label for="first_name">First Name</label>
-            <br>
-            <input
-                type="text"
-                id="first_name"
-                name="first_name"
-                maxlength="100"
-                value="<?= htmlspecialchars($customer['first_name'], ENT_QUOTES, 'UTF-8') ?>"
-                required
-            >
+                <form method="POST" class="d-flex flex-column gap-3">
+                    <input
+                        type="hidden"
+                        name="csrf_token"
+                        value="<?= htmlspecialchars($_SESSION['csrf_token'], ENT_QUOTES, 'UTF-8') ?>"
+                    >
+
+                    <div class="row g-3">
+                        <div class="col-sm-6">
+                            <label for="first_name" class="cb-form-label">First Name</label>
+                            <input
+                                type="text"
+                                id="first_name"
+                                name="first_name"
+                                class="cb-form-control"
+                                maxlength="100"
+                                value="<?= htmlspecialchars($customer['first_name'], ENT_QUOTES, 'UTF-8') ?>"
+                                required
+                            >
+                        </div>
+
+                        <div class="col-sm-6">
+                            <label for="last_name" class="cb-form-label">Last Name</label>
+                            <input
+                                type="text"
+                                id="last_name"
+                                name="last_name"
+                                class="cb-form-control"
+                                maxlength="100"
+                                value="<?= htmlspecialchars($customer['last_name'], ENT_QUOTES, 'UTF-8') ?>"
+                                required
+                            >
+                        </div>
+                    </div>
+
+                    <div>
+                        <label for="email" class="cb-form-label">Email Address</label>
+                        <input
+                            type="email"
+                            id="email"
+                            name="email"
+                            class="cb-form-control"
+                            maxlength="255"
+                            value="<?= htmlspecialchars($customer['email'], ENT_QUOTES, 'UTF-8') ?>"
+                            required
+                        >
+                        <div class="cb-form-hint">Must be a valid, unique email address.</div>
+                    </div>
+
+                    <div class="d-flex flex-wrap align-items-center gap-3 mt-2">
+                        <button type="submit" class="cb-btn cb-btn-primary cb-btn-lg">
+                            Save Changes
+                        </button>
+                        <a href="view-customer.php?id=<?= (int) $customerId ?>" class="cb-btn cb-btn-outline">
+                            Cancel
+                        </a>
+                    </div>
+                </form>
+            </section>
         </div>
+    </div>
 
-        <br>
-
-        <div>
-            <label for="last_name">Last Name</label>
-            <br>
-            <input
-                type="text"
-                id="last_name"
-                name="last_name"
-                maxlength="100"
-                value="<?= htmlspecialchars($customer['last_name'], ENT_QUOTES, 'UTF-8') ?>"
-                required
-            >
-        </div>
-
-        <br>
-
-        <div>
-            <label for="email">Email Address</label>
-            <br>
-            <input
-                type="email"
-                id="email"
-                name="email"
-                maxlength="255"
-                value="<?= htmlspecialchars($customer['email'], ENT_QUOTES, 'UTF-8') ?>"
-                required
-            >
-        </div>
-
-        <br>
-
-        <button type="submit">Save Changes</button>
-
-    </form>
-
+    <?php require_once __DIR__ . '/../components/layout_footer.php'; ?>
 </body>
 </html>
