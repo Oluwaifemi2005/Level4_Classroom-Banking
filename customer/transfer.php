@@ -17,6 +17,7 @@ $recipientAccountNumber = '';
 $amountInput = '';
 $narration = '';
 $recipientName = '';
+$transactionPin = $_POST['transaction_pin'] ?? '';
 
 // STEP 1: Retrieve the sender's bank account.
 $stmt = $conn->prepare(
@@ -161,6 +162,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
         }
 
+        // Validate the transaction PIN format.
+        if (
+            $error === '' &&
+            (
+                !is_string($transactionPin) ||
+                !preg_match('/\A[0-9]{4}\z/', $transactionPin)
+            )
+        ) {
+            $error = 'Please enter a valid 4-digit transaction PIN.';
+        }
+
         // STEP 5: Validate narration.
         if (
             $error === '' &&
@@ -182,6 +194,57 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                 // Start a database transaction.
                 $conn->begin_transaction();
+
+                // Lock the customer's user row.
+                $userLockStmt = $conn->prepare(
+                    "SELECT id
+                    FROM users
+                    WHERE id = ?
+                    FOR UPDATE"
+                );
+
+                $userLockStmt->bind_param("i", $user['id']);
+                $userLockStmt->execute();
+
+                $lockedUser = $userLockStmt->get_result()->fetch_assoc();
+
+                $userLockStmt->close();
+
+                if (!$lockedUser) {
+                    throw new RuntimeException('Customer account could not be found.');
+                }
+
+                // Check whether the customer has exceeded the PIN attempt limit.
+                $pinLimit = checkPinRateLimit(
+                    (int) $user['id'],
+                    getClientIpAddress()
+                );
+
+                if (!$pinLimit['allowed']) {
+                    throw new RuntimeException($pinLimit['message']);
+                }
+
+                // Verify the customer's transaction PIN.
+                $isPinValid = verifyTransactionPin(
+                    $conn,
+                    (int) $user['id'],
+                    $transactionPin
+                );
+
+                if (!$isPinValid) {
+
+                    // Record the failed PIN attempt in Redis.
+                    $pinAttempt = recordFailedPinAttempt(
+                        (int) $user['id'],
+                        getClientIpAddress()
+                    );
+
+                    if ($pinAttempt['blocked']) {
+                        throw new RuntimeException($pinAttempt['message']);
+                    }
+
+                    throw new RuntimeException('Invalid transaction PIN.');
+                }
 
                 // Lock both accounts in a consistent order.
                 $firstAccountId = min(
@@ -339,6 +402,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 // STEP 12: Commit all three operations.
                 $conn->commit();
 
+                // Clear the customer's PIN attempt counter after a successful transfer.
+                clearPinRateLimit((int) $user['id']);
+
                 // Invalidate transaction caches for both sender and recipient after commit.
                 invalidateAccountTransactionCaches($senderAccountId);
                 invalidateAccountTransactionCaches($recipientAccountId);
@@ -372,7 +438,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     . $e->getMessage()
                 );
 
-                if (
+                if ($e->getMessage() === 'Invalid transaction PIN.') {
+
+                    $error = 'Incorrect transaction PIN. Please try again.';
+
+                } elseif (
+                    str_starts_with(
+                        $e->getMessage(),
+                        'Too many incorrect transaction PIN attempts.'
+                    )
+                ) {
+
+                    $error = $e->getMessage();
+
+                } elseif (
+                    $e->getMessage() === 'Transaction verification is temporarily unavailable. Please try again later.'
+                ) {
+
+                    $error = $e->getMessage();
+
+                } elseif (
                     str_contains(
                         $e->getMessage(),
                         'Insufficient balance'
@@ -499,6 +584,29 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                             placeholder="Add a brief note for this transfer"
                         ><?= htmlspecialchars($narration, ENT_QUOTES, 'UTF-8') ?></textarea>
                         <div class="cb-form-hint">Maximum 255 characters.</div>
+                    </div>
+
+                    <div>
+                        <label for="transaction_pin" class="cb-form-label">
+                            Transaction PIN
+                        </label>
+
+                        <input
+                            type="password"
+                            id="transaction_pin"
+                            name="transaction_pin"
+                            class="cb-form-control"
+                            placeholder="Enter your 4-digit PIN"
+                            inputmode="numeric"
+                            pattern="[0-9]{4}"
+                            maxlength="4"
+                            autocomplete="off"
+                            required
+                        >
+
+                        <div class="cb-form-hint">
+                            Enter your transaction PIN to authorize this transfer.
+                        </div>
                     </div>
 
                     <div class="d-flex flex-wrap align-items-center gap-3 mt-2">

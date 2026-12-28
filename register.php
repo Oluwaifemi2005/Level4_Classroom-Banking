@@ -31,6 +31,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $emailInput = $_POST['email'] ?? '';
     $password = $_POST['password'] ?? '';
     $confirmPassword = $_POST['confirm_password'] ?? '';
+    $transactionPin = $_POST['transaction_pin'] ?? '';
+    $confirmTransactionPin = $_POST['confirm_transaction_pin'] ?? '';
 
     // Reject unexpected input types.
     if (
@@ -38,7 +40,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         !is_string($lastNameInput) ||
         !is_string($emailInput) ||
         !is_string($password) ||
-        !is_string($confirmPassword)
+        !is_string($confirmPassword) ||
+        !is_string($transactionPin) ||
+        !is_string($confirmTransactionPin)
     ) {
         die('Invalid form data.');
     }
@@ -73,6 +77,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $errors[] = 'Passwords do not match.';
     }
 
+    // 9. Validate transaction PIN.
+    if (!preg_match('/\A[0-9]{4}\z/', $transactionPin)) {
+        $errors[] = 'Transaction PIN must contain exactly 4 digits.';
+    }
+
+    // 10. Confirm transaction PIN matches.
+    if ($transactionPin !== $confirmTransactionPin) {
+        $errors[] = 'Transaction PINs do not match.';
+    }
+
     // 9. Check whether email already exists.
     if (empty($errors)) {
         $stmt = $conn->prepare(
@@ -99,6 +113,9 @@ if (empty($errors)) {
     // Hash the customer's password.
     $passwordHash = password_hash($password, PASSWORD_DEFAULT);
 
+    // Hash the customer's transaction PIN.
+    $transactionPinHash = password_hash($transactionPin, PASSWORD_DEFAULT);
+
     // Generate a unique account number.
     $accountNumber = generateUniqueAccountNumber($conn);
 
@@ -109,16 +126,17 @@ if (empty($errors)) {
         // 1. Create the customer.
         $stmt = $conn->prepare(
             "INSERT INTO users
-            (first_name, last_name, email, password_hash, role)
-            VALUES (?, ?, ?, ?, 'customer')"
+            (first_name, last_name, email, password_hash, transaction_pin_hash, role)
+            VALUES (?, ?, ?, ?, ?, 'customer')"
         );
 
         $stmt->bind_param(
-            "ssss",
+            "sssss",
             $firstName,
             $lastName,
             $email,
-            $passwordHash
+            $passwordHash,
+            $transactionPinHash
         );
 
         $stmt->execute();
@@ -153,6 +171,10 @@ if (empty($errors)) {
         // Clear password values from the form.
         $password = '';
         $confirmPassword = '';
+
+        // Clear transaction PIN values from memory.
+        $transactionPin = '';
+        $confirmTransactionPin = '';
 
     } catch (mysqli_sql_exception $e) {
 
@@ -417,6 +439,45 @@ if (empty($errors)) {
                                     </svg>
                                 </button>
                             </div>
+                        </div>
+
+                        <div>
+                            <label for="transaction_pin" class="cb-form-label">
+                                Transaction PIN
+                            </label>
+                            <input
+                                type="password"
+                                id="transaction_pin"
+                                name="transaction_pin"
+                                class="cb-form-control"
+                                placeholder="Enter 4-digit PIN"
+                                inputmode="numeric"
+                                pattern="[0-9]{4}"
+                                maxlength="4"
+                                autocomplete="off"
+                                required
+                            >
+                            <div class="cb-form-hint">
+                                Create a 4-digit PIN to authorize transfers and withdrawals.
+                            </div>
+                        </div>
+
+                        <div>
+                            <label for="confirm_transaction_pin" class="cb-form-label">
+                                Confirm Transaction PIN
+                            </label>
+                            <input
+                                type="password"
+                                id="confirm_transaction_pin"
+                                name="confirm_transaction_pin"
+                                class="cb-form-control"
+                                placeholder="Re-enter your 4-digit PIN"
+                                inputmode="numeric"
+                                pattern="[0-9]{4}"
+                                maxlength="4"
+                                autocomplete="off"
+                                required
+                            >
                         </div>
 
                         <button type="submit" class="cb-btn cb-btn-primary cb-btn-lg w-100 mt-1">

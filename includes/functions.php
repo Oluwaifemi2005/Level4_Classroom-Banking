@@ -65,3 +65,44 @@ function generateUniqueAccountNumber(mysqli $conn): string
     return $accountNumber;
 }
 
+
+function verifyTransactionPin(
+    mysqli $conn,
+    int $userId,
+    string $submittedPin
+): bool {
+
+    // Ensure the submitted PIN contains exactly 4 digits.
+    if (!preg_match('/\A[0-9]{4}\z/', $submittedPin)) {
+        return false;
+    }
+
+    // Retrieve the customer's stored PIN hash.
+    $stmt = $conn->prepare(
+        "SELECT transaction_pin_hash
+            FROM users
+            WHERE id = ?
+            LIMIT 1
+            FOR UPDATE"
+    );
+
+    $stmt->bind_param("i", $userId);
+    $stmt->execute();
+
+    $result = $stmt->get_result();
+    $user = $result->fetch_assoc();
+
+    $stmt->close();
+
+    // Reject users who don't have a transaction PIN.
+    if (!$user || empty($user['transaction_pin_hash'])) {
+        return false;
+    }
+
+    // Compare the submitted PIN against the stored hash.
+    return password_verify(
+        $submittedPin,
+        $user['transaction_pin_hash']
+    );
+}
+

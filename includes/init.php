@@ -29,3 +29,4 @@ if (empty($_SESSION['csrf_token'])) {
 require_once __DIR__ . '/../config/db.php';
 require_once __DIR__ . '/functions.php';
 require_once __DIR__ . '/redis.php';
+require_once __DIR__ . '/rate_limiter.php';

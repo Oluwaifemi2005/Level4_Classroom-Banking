@@ -9,6 +9,9 @@ $user = requireAuth('customer');
 $success = '';
 $error = '';
 
+$pinSuccess = '';
+$pinError = '';
+
 // Retrieve the customer's account information.
 $stmt = $conn->prepare(
     "SELECT account_number
@@ -32,11 +35,33 @@ if (!$account) {
 }
 
 
+// Check whether the customer already has a transaction PIN.
+$pinStatusStmt = $conn->prepare(
+    "SELECT transaction_pin_hash
+     FROM users
+     WHERE id = ?
+     LIMIT 1"
+);
+
+$pinStatusStmt->bind_param("i", $user['id']);
+$pinStatusStmt->execute();
+
+$pinStatusResult = $pinStatusStmt->get_result();
+$pinStatus = $pinStatusResult->fetch_assoc();
+
+$pinStatusStmt->close();
+
+$hasTransactionPin = !empty($pinStatus['transaction_pin_hash']);
+
+unset($pinStatus);
+
+
 
 
 // Handle profile update.
 if ($_SERVER['REQUEST_METHOD'] === 'POST'  &&
-    !isset($_POST['upload_photo'])) {
+    !isset($_POST['upload_photo'])  &&
+    !isset($_POST['update_pin'])) {
 
     // Validate CSRF token.
     if (
@@ -79,6 +104,181 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST'  &&
         }
     }
 }
+
+
+
+// Handle transaction PIN creation and changes.
+if (
+    $_SERVER['REQUEST_METHOD'] === 'POST' &&
+    isset($_POST['update_pin'])
+) {
+    if (
+        !isset($_POST['csrf_token'], $_SESSION['csrf_token']) ||
+        !hash_equals($_SESSION['csrf_token'], $_POST['csrf_token'])
+    ) {
+        $pinError = 'Invalid request. Please try again.';
+    } else {
+        $accountPassword = $_POST['account_password'] ?? '';
+        $currentPin = $_POST['current_transaction_pin'] ?? '';
+        $newPin = $_POST['new_transaction_pin'] ?? '';
+        $confirmPin = $_POST['confirm_transaction_pin'] ?? '';
+
+        // Ensure all submitted values are strings.
+        if (
+            !is_string($accountPassword) ||
+            !is_string($currentPin) ||
+            !is_string($newPin) ||
+            !is_string($confirmPin)
+        ) {
+            $pinError = 'Invalid form submission.';
+        } elseif (!preg_match('/\A[0-9]{4}\z/', $newPin)) {
+            $pinError = 'Your new transaction PIN must contain exactly 4 digits.';
+        } elseif ($newPin !== $confirmPin) {
+            $pinError = 'The new transaction PINs do not match.';
+        } else {
+            $transactionStarted = false;
+
+            try {
+                $conn->begin_transaction();
+                $transactionStarted = true;
+
+                // Lock the user row and retrieve the current security hashes.
+                $pinStmt = $conn->prepare(
+                    "SELECT password_hash, transaction_pin_hash
+                     FROM users
+                     WHERE id = ?
+                     LIMIT 1
+                     FOR UPDATE"
+                );
+
+                $pinStmt->bind_param("i", $user['id']);
+                $pinStmt->execute();
+
+                $pinResult = $pinStmt->get_result();
+                $pinUser = $pinResult->fetch_assoc();
+
+                $pinStmt->close();
+
+                if (!$pinUser) {
+                    throw new DomainException('Unable to verify your account.');
+                }
+
+                $existingPinHash = $pinUser['transaction_pin_hash'] ?? '';
+                $currentlyHasPin = !empty($existingPinHash);
+
+                if ($currentlyHasPin) {
+                    // Check the existing PIN attempt limit before verification.
+                    $ip = getClientIpAddress();
+
+                    $limit = checkPinRateLimit(
+                        (int) $user['id'],
+                        $ip
+                    );
+
+                    if (!$limit['allowed']) {
+                        throw new DomainException($limit['message']);
+                    }
+
+                    if (!preg_match('/\A[0-9]{4}\z/', $currentPin)) {
+                        throw new DomainException(
+                            'Please enter your current 4-digit transaction PIN.'
+                        );
+                    }
+
+                    if (!password_verify($currentPin, $existingPinHash)) {
+                        $attempt = recordFailedPinAttempt(
+                            (int) $user['id'],
+                            $ip
+                        );
+
+                        if ($attempt['blocked']) {
+                            throw new DomainException($attempt['message']);
+                        }
+
+                        throw new DomainException(
+                            'Incorrect current transaction PIN. Please try again.'
+                        );
+                    }
+                    if ($newPin === $currentPin) {
+                        throw new DomainException(
+                            'Your new transaction PIN must be different from your current PIN.'
+                        );
+                    }
+                } else {
+                    // First-time PIN creation requires the account password.
+                    if (
+                        $accountPassword === '' ||
+                        !password_verify(
+                            $accountPassword,
+                            $pinUser['password_hash']
+                        )
+                    ) {
+                        throw new DomainException(
+                            'Your account password is incorrect.'
+                        );
+                    }
+                }
+
+                // Hash the new PIN before storing it.
+                $newPinHash = password_hash($newPin, PASSWORD_DEFAULT);
+
+                if ($newPinHash === false) {
+                    throw new RuntimeException('Unable to hash transaction PIN.');
+                }
+
+                $updatePinStmt = $conn->prepare(
+                    "UPDATE users
+                     SET transaction_pin_hash = ?
+                     WHERE id = ?"
+                );
+
+                $updatePinStmt->bind_param(
+                    "si",
+                    $newPinHash,
+                    $user['id']
+                );
+
+                $updatePinStmt->execute();
+                $updatePinStmt->close();
+
+                $conn->commit();
+                $transactionStarted = false;
+
+                // Clear the customer's failed PIN counter after a successful change.
+                if ($currentlyHasPin) {
+                    try {
+                        clearPinRateLimit((int) $user['id']);
+                    } catch (Throwable $e) {
+                        redisLogError('pin_rate_limit_clear', $e);
+                    }
+                }
+
+                $hasTransactionPin = true;
+
+                $pinSuccess = $currentlyHasPin
+                    ? 'Your transaction PIN has been changed successfully.'
+                    : 'Your transaction PIN has been created successfully.';
+
+            } catch (DomainException $e) {
+                if ($transactionStarted) {
+                    $conn->rollback();
+                }
+
+                $pinError = $e->getMessage();
+
+            } catch (Throwable $e) {
+                if ($transactionStarted) {
+                    $conn->rollback();
+                }
+
+                error_log('Transaction PIN update failed: ' . $e->getMessage());
+
+                $pinError = 'Unable to update your transaction PIN. Please try again.';
+            }
+        }
+    }
+}
+
 
 
 $photoSuccess = '';
@@ -411,6 +611,135 @@ if (
             </section>
         </div>
     </div>
+
+
+
+
+
+    <section class="cb-card mt-4">
+        <div class="cb-card-header">
+            <div>
+                <h2 class="cb-card-title">Transaction PIN</h2>
+                <p class="cb-card-subtitle">
+                    <?= $hasTransactionPin
+                        ? 'Change the PIN used to authorize your transfers.'
+                        : 'Create a 4-digit PIN to secure your transfers.' ?>
+                </p>
+            </div>
+
+            <span class="cb-badge cb-badge-success">
+                <?= $hasTransactionPin ? 'PIN Active' : 'PIN Not Set' ?>
+            </span>
+        </div>
+
+        <?php if ($pinSuccess): ?>
+            <div class="cb-alert cb-alert-success" role="status">
+                <?= htmlspecialchars($pinSuccess, ENT_QUOTES, 'UTF-8') ?>
+            </div>
+        <?php endif; ?>
+
+        <?php if ($pinError): ?>
+            <div class="cb-alert cb-alert-danger" role="alert">
+                <?= htmlspecialchars($pinError, ENT_QUOTES, 'UTF-8') ?>
+            </div>
+        <?php endif; ?>
+
+        <form method="POST" action="" class="d-flex flex-column gap-3">
+            <input
+                type="hidden"
+                name="csrf_token"
+                value="<?= htmlspecialchars($_SESSION['csrf_token'], ENT_QUOTES, 'UTF-8') ?>"
+            >
+
+            <input type="hidden" name="update_pin" value="1">
+
+            <?php if (!$hasTransactionPin): ?>
+                <div>
+                    <label for="account_password" class="cb-form-label">
+                        Current Account Password
+                    </label>
+
+                    <input
+                        type="password"
+                        id="account_password"
+                        name="account_password"
+                        class="cb-form-control"
+                        autocomplete="current-password"
+                        required
+                    >
+
+                    <div class="cb-form-hint">
+                        Confirm your account password before creating your first transaction PIN.
+                    </div>
+                </div>
+            <?php else: ?>
+                <div>
+                    <label for="current_transaction_pin" class="cb-form-label">
+                        Current Transaction PIN
+                    </label>
+
+                    <input
+                        type="password"
+                        id="current_transaction_pin"
+                        name="current_transaction_pin"
+                        class="cb-form-control"
+                        inputmode="numeric"
+                        pattern="[0-9]{4}"
+                        maxlength="4"
+                        autocomplete="off"
+                        placeholder="Enter current 4-digit PIN"
+                        required
+                    >
+                </div>
+            <?php endif; ?>
+
+            <div class="row g-3">
+                <div class="col-sm-6">
+                    <label for="new_transaction_pin" class="cb-form-label">
+                        New Transaction PIN
+                    </label>
+
+                    <input
+                        type="password"
+                        id="new_transaction_pin"
+                        name="new_transaction_pin"
+                        class="cb-form-control"
+                        inputmode="numeric"
+                        pattern="[0-9]{4}"
+                        maxlength="4"
+                        autocomplete="new-password"
+                        placeholder="Enter new 4-digit PIN"
+                        required
+                    >
+                </div>
+
+                <div class="col-sm-6">
+                    <label for="confirm_transaction_pin" class="cb-form-label">
+                        Confirm New PIN
+                    </label>
+
+                    <input
+                        type="password"
+                        id="confirm_transaction_pin"
+                        name="confirm_transaction_pin"
+                        class="cb-form-control"
+                        inputmode="numeric"
+                        pattern="[0-9]{4}"
+                        maxlength="4"
+                        autocomplete="new-password"
+                        placeholder="Confirm new PIN"
+                        required
+                    >
+                </div>
+            </div>
+
+            <div>
+                <button type="submit" class="cb-btn cb-btn-primary">
+                    <?= $hasTransactionPin ? 'Change Transaction PIN' : 'Create Transaction PIN' ?>
+                </button>
+            </div>
+        </form>
+    </section>
 
     <?php require_once __DIR__ . '/../components/layout_footer.php'; ?>
 </body>
