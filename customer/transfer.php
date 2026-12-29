@@ -197,7 +197,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                 // Lock the customer's user row.
                 $userLockStmt = $conn->prepare(
-                    "SELECT id
+                    "SELECT id, daily_limit
                     FROM users
                     WHERE id = ?
                     FOR UPDATE"
@@ -245,6 +245,62 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                     throw new RuntimeException('Invalid transaction PIN.');
                 }
+
+
+
+                // Calculate the current day's boundaries in Lagos time.
+                $lagosTimezone = new DateTimeZone('Africa/Lagos');
+                $utcTimezone = new DateTimeZone('UTC');
+
+                $startOfDay = new DateTimeImmutable('today', $lagosTimezone);
+                $startOfNextDay = $startOfDay->modify('+1 day');
+
+                // Convert the boundaries to UTC for the MySQL connection.
+                $startOfDayUtc = $startOfDay
+                    ->setTimezone($utcTimezone)
+                    ->format('Y-m-d H:i:s');
+
+                $startOfNextDayUtc = $startOfNextDay
+                    ->setTimezone($utcTimezone)
+                    ->format('Y-m-d H:i:s');
+
+                // Calculate the customer's successful outgoing transfers today.
+                $dailyTransferStmt = $conn->prepare(
+                    "SELECT COALESCE(SUM(t.amount), 0) AS total_transferred
+                    FROM transactions AS t
+                    INNER JOIN accounts AS a
+                        ON a.id = t.source_account_id
+                    WHERE a.user_id = ?
+                    AND t.type = 'transfer'
+                    AND t.status = 'successful'
+                    AND t.created_at >= ?
+                    AND t.created_at < ?"
+                );
+
+                $dailyTransferStmt->bind_param(
+                    "iss",
+                    $user['id'],
+                    $startOfDayUtc,
+                    $startOfNextDayUtc
+                );
+
+                $dailyTransferStmt->execute();
+
+                $dailyTransferResult = $dailyTransferStmt
+                    ->get_result()
+                    ->fetch_assoc();
+
+                $dailyTransferStmt->close();
+
+                $todayTransferred = (int) $dailyTransferResult['total_transferred'];
+                $dailyLimit = (int) $lockedUser['daily_limit'];
+
+                // Check whether this transfer would exceed the daily limit.
+                if (($todayTransferred + $amountKobo) > $dailyLimit) {
+                    throw new RuntimeException('Daily transfer limit exceeded.');
+                }
+
+
 
                 // Lock both accounts in a consistent order.
                 $firstAccountId = min(
@@ -466,6 +522,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                     $error = 'Insufficient balance. Please check your available funds.';
 
+                } elseif ($e->getMessage() === 'Daily transfer limit exceeded.') {
+                    $error = 'You have exceeded your daily transfer limit. Please try a smaller amount or try again tomorrow.';
                 } else {
 
                     $error = 'Your transfer could not be completed. Please try again.';

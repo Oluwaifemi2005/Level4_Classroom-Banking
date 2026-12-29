@@ -17,6 +17,7 @@ try {
     );
 
     $conn->set_charset('utf8mb4');
+    $conn->query("SET time_zone = '+00:00'");
 
 } catch (mysqli_sql_exception $e) {
     // Record the technical error privately in the server log.

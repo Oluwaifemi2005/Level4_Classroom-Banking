@@ -6,6 +6,10 @@ require_once __DIR__ . '/../vendor/autoload.php';
 $dotenv = Dotenv\Dotenv::createImmutable(__DIR__ . '/..');
 $dotenv->load();
 
+
+// Set the application timezone.
+date_default_timezone_set('Africa/Lagos');
+
 // Configure session security before starting the session.
 ini_set('session.use_strict_mode', '1');
 

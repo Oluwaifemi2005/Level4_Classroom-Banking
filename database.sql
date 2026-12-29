@@ -5,6 +5,8 @@ CREATE TABLE users (
     email VARCHAR(255) NOT NULL UNIQUE,
     password_hash VARCHAR(255) NOT NULL,
     session_version INT UNSIGNED NOT NULL DEFAULT 1,
+    daily_limit BIGINT UNSIGNED NOT NULL DEFAULT 20000000,
+    transaction_pin_hash VARCHAR(255) DEFAULT NULL,
     role ENUM('customer', 'admin') NOT NULL DEFAULT 'customer',
     photo VARCHAR(255) DEFAULT NULL,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
