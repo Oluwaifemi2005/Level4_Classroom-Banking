@@ -80,6 +80,19 @@ $cbUserPhoto = !empty($user['photo'])
                         <span>Transfer</span>
                     </a>
                 </li>
+
+
+                <li>
+                    <a href="savings.php" class="cb-nav-link<?= $cbActivePage === 'savings.php' ? ' is-active' : '' ?>"<?= $cbActivePage === 'savings.php' ? ' aria-current="page"' : '' ?>>
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M12 2v20"/>
+                            <path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/>
+                        </svg>
+                        <span>Savings Vaults</span>
+                    </a>
+                </li>
+
+
                 <li>
                     <a href="transactions.php" class="cb-nav-link<?= $cbActivePage === 'transactions.php' ? ' is-active' : '' ?>"<?= $cbActivePage === 'transactions.php' ? ' aria-current="page"' : '' ?>>
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">

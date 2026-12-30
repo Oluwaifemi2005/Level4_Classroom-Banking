@@ -84,3 +84,59 @@ CREATE TABLE password_resets (
 ) ENGINE=InnoDB
   DEFAULT CHARSET=utf8mb4
   COLLATE=utf8mb4_unicode_ci;
+
+
+
+  CREATE TABLE savings_goals (
+    id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    user_id INT UNSIGNED NOT NULL,
+    goal_name VARCHAR(100) NOT NULL,
+    target_amount BIGINT UNSIGNED NOT NULL,
+    current_amount BIGINT UNSIGNED NOT NULL DEFAULT 0,
+    unlock_date DATE NOT NULL,
+    status ENUM('active', 'withdrawn') NOT NULL DEFAULT 'active',
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    withdrawn_at TIMESTAMP NULL DEFAULT NULL,
+
+    INDEX idx_savings_goals_user (user_id),
+    INDEX idx_savings_goals_status (status),
+    INDEX idx_savings_goals_unlock_date (unlock_date),
+
+    CONSTRAINT fk_savings_goals_user
+        FOREIGN KEY (user_id)
+        REFERENCES users(id)
+        ON DELETE RESTRICT
+
+) ENGINE=InnoDB
+  DEFAULT CHARSET=utf8mb4
+  COLLATE=utf8mb4_unicode_ci;
+
+
+CREATE TABLE savings_transactions (
+    id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    reference VARCHAR(100) NOT NULL UNIQUE,
+    savings_goal_id INT UNSIGNED NOT NULL,
+    account_id INT UNSIGNED NOT NULL,
+    type ENUM('contribution', 'withdrawal') NOT NULL,
+    amount BIGINT UNSIGNED NOT NULL,
+    idempotency_key CHAR(64) DEFAULT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+
+    INDEX idx_savings_transactions_goal (savings_goal_id),
+    INDEX idx_savings_transactions_account (account_id),
+    INDEX idx_savings_transactions_created_at (created_at),
+    UNIQUE INDEX uq_savings_idempotency_key (idempotency_key),
+
+    CONSTRAINT fk_savings_transactions_goal
+        FOREIGN KEY (savings_goal_id)
+        REFERENCES savings_goals(id)
+        ON DELETE RESTRICT,
+
+    CONSTRAINT fk_savings_transactions_account
+        FOREIGN KEY (account_id)
+        REFERENCES accounts(id)
+        ON DELETE RESTRICT
+
+) ENGINE=InnoDB
+  DEFAULT CHARSET=utf8mb4
+  COLLATE=utf8mb4_unicode_ci;
